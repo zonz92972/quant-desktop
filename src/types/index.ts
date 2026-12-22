@@ -156,7 +156,8 @@ export type PeriodType =
 
 export type SubIndicatorType = 'VOL' | 'MACD';
 
-/** 主图叠加指标 — 均线 / 布林通道，叠加在蜡烛 pane 上（区别于副图指标） */
+/** 主图叠加指标 — 均线 / 布林通道，叠加在蜡烛 pane 上（区别于副图指标）。
+ *  二者可独立开关：只开其一、同时叠加、或全部关闭。 */
 export type MainOverlayType = 'MA' | 'BOLL';
 
 export interface UpdateInfo {

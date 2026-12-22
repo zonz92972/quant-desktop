@@ -13,6 +13,9 @@ import {
   parseThemeMode,
   parseTickerChartEnabled,
   parseTickerChartStyle,
+  parseMainOverlays,
+  serializeMainOverlays,
+  KLINE_MAIN_OVERLAY_KEY,
   clampTopN,
   clampTickerItems,
   clampTickerRotate,
@@ -20,6 +23,7 @@ import {
   type DefaultSort,
   type ThemeMode,
   type TickerChartStyle,
+  type MainOverlayName,
 } from '@/utils/prefs';
 import { resolveTheme, systemPrefersDark, watchSystemTheme, type ResolvedTheme } from '@/utils/theme';
 
@@ -139,6 +143,10 @@ export const useSettingsStore = defineStore('settings', () => {
   /** 老板键；空串表示未设置（见 utils/prefs 的 parseAccelerator）。 */
   const bossKey = computed(() => parseAccelerator(settings.value['boss_key']));
 
+  /** K 线主图叠加：MA / BOLL 可独立开关。缺键与旧版单值由 parseMainOverlays 兜底。 */
+  const klineMainOverlays = computed<MainOverlayName[]>(() =>
+    parseMainOverlays(settings.value[KLINE_MAIN_OVERLAY_KEY]));
+
   async function fetchSettings() {
     try {
       settings.value = await invoke<Record<string, string>>('get_settings');
@@ -244,6 +252,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function setTickerChartStyle(style: TickerChartStyle) {
     await setSetting('ticker_chart_style', style);
+  }
+
+  async function setKlineMainOverlays(overlays: MainOverlayName[]) {
+    await setSetting(KLINE_MAIN_OVERLAY_KEY, serializeMainOverlays(overlays));
   }
 
   async function setWatchlistColumns(cols: ColumnKey[]) {
@@ -394,7 +406,7 @@ export const useSettingsStore = defineStore('settings', () => {
     tickerClickWakes,
     tickerItemsPerPage, tickerChartEnabled, tickerChartStyle, watchlistColumns, watchlistDefaultSort,
     tickerKeepInScreen, tickerRotateSeconds,
-    colorScheme, bossKey,
+    colorScheme, bossKey, klineMainOverlays,
     // 动作
     fetchSettings, setSetting, switchDatasource, setThemeMode, toggleAutoLaunch,
     applyColorScheme, applyRemoteSetting,
@@ -402,6 +414,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setTickerTransparent, setTickerClickWakes, setTickerItemsPerPage, setTickerChartEnabled,
     setTickerRotateSeconds,
     setTickerChartStyle, setTickerKeepInScreen,
+    setKlineMainOverlays,
     setWatchlistColumns,
     setWatchlistDefaultSort, setColorScheme, setBossKey,
   };

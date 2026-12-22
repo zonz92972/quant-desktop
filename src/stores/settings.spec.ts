@@ -285,9 +285,28 @@ describe('派生配置的解析与兜底', () => {
     const store = await load({});
     expect(store.indexPool).toEqual([['s_sh000001', '上证指数'], ['s_sz399001', '深证成指']]);
   });
+
+  it('kline_main_overlay 缺键与旧版单值都能读回，JSON 数组可同时开两项', async () => {
+    expect((await load({})).klineMainOverlays).toEqual(['MA']);
+    expect((await load({ kline_main_overlay: 'BOLL' })).klineMainOverlays).toEqual(['BOLL']);
+    expect((await load({ kline_main_overlay: '["MA","BOLL"]' })).klineMainOverlays)
+      .toEqual(['MA', 'BOLL']);
+    expect((await load({ kline_main_overlay: '[]' })).klineMainOverlays).toEqual([]);
+  });
 });
 
 describe('写入与跨窗口同步', () => {
+  it('setKlineMainOverlays 把独立开关写成 JSON 数组', async () => {
+    const store = await load({ kline_main_overlay: 'MA' });
+    invokeMock.mockResolvedValueOnce(undefined);
+    await store.setKlineMainOverlays(['MA', 'BOLL']);
+    expect(invokeMock).toHaveBeenCalledWith('set_setting', {
+      key: 'kline_main_overlay',
+      value: '["MA","BOLL"]',
+    });
+    expect(store.klineMainOverlays).toEqual(['MA', 'BOLL']);
+  });
+
   it('setSectorTopN 写库、更新本地、并广播 settings-changed', async () => {
     const store = await load({});
     invokeMock.mockResolvedValueOnce(undefined); // set_setting

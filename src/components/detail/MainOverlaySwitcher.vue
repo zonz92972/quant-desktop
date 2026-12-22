@@ -1,30 +1,35 @@
 <script setup lang="ts">
 import type { MainOverlayType } from '@/types';
+import { isMainOverlayEnabled, toggleMainOverlay } from '@/utils/mainOverlay';
 
-defineProps<{
-  modelValue: MainOverlayType;
+const props = defineProps<{
+  modelValue: MainOverlayType[];
 }>();
 
 const emit = defineEmits<{
-  'update:modelValue': [value: MainOverlayType];
+  'update:modelValue': [value: MainOverlayType[]];
 }>();
 
 const overlays: { key: MainOverlayType; label: string }[] = [
   { key: 'MA', label: '均线' },
   { key: 'BOLL', label: 'BOLL' },
 ];
+
+function toggle(name: MainOverlayType) {
+  emit('update:modelValue', toggleMainOverlay(props.modelValue, name));
+}
 </script>
 
 <template>
-  <div class="main-overlay-switcher" role="tablist" aria-label="主图叠加指标切换">
+  <div class="main-overlay-switcher" role="group" aria-label="主图叠加指标">
     <button
       v-for="tab in overlays"
       :key="tab.key"
-      role="tab"
-      :aria-selected="modelValue === tab.key"
+      type="button"
+      :aria-pressed="isMainOverlayEnabled(modelValue, tab.key)"
       class="switcher-tab"
-      :class="{ active: modelValue === tab.key }"
-      @click="emit('update:modelValue', tab.key)"
+      :class="{ active: isMainOverlayEnabled(modelValue, tab.key) }"
+      @click="toggle(tab.key)"
     >
       {{ tab.label }}
     </button>
@@ -61,5 +66,10 @@ const overlays: { key: MainOverlayType; label: string }[] = [
   background: var(--color-accent-dim);
   color: var(--color-accent);
   font-weight: var(--font-weight-medium);
+}
+
+.switcher-tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 </style>

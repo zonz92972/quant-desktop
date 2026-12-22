@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, ref } from 'vue';
+import { createApp, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 
 /**
@@ -15,13 +15,38 @@ const mocks = vi.hoisted(() => {
     loader: null as {
       getBars: (params: any) => Promise<void>;
     } | null,
+    indicators: [] as { paneId?: string; name: string }[],
   };
   const chart = new Proxy(
     {
       setDataLoader: vi.fn((loader: typeof state.loader) => {
         state.loader = loader;
       }),
-      getIndicators: vi.fn(() => []),
+      getIndicators: vi.fn((filter?: { paneId?: string; name?: string }) => {
+        return state.indicators.filter((item) => {
+          if (filter?.paneId && item.paneId !== filter.paneId) return false;
+          if (filter?.name && item.name !== filter.name) return false;
+          return true;
+        });
+      }),
+      createIndicator: vi.fn((value: string | { name: string; paneId?: string }, isStack?: boolean) => {
+        const name = typeof value === 'string' ? value : value.name;
+        const paneId = typeof value === 'string' ? undefined : value.paneId;
+        if (!isStack && paneId) {
+          state.indicators = state.indicators.filter((item) => item.paneId !== paneId);
+        }
+        state.indicators.push({ paneId, name });
+        return name;
+      }),
+      removeIndicator: vi.fn((filter?: { paneId?: string; name?: string }) => {
+        state.indicators = state.indicators.filter((item) => {
+          if (filter?.paneId && item.paneId !== filter.paneId) return true;
+          if (filter?.name && item.name !== filter.name) return true;
+          return false;
+        });
+        return true;
+      }),
+      overrideIndicator: vi.fn(() => true),
     },
     {
       get(target, prop) {
@@ -58,7 +83,7 @@ const B_MAIN = [bar('2010-01-04', 20), bar('2026-01-02', 21)];
 
 let teardown: (() => void) | null = null;
 
-function mountChart() {
+function mountChart(mainOverlay = ref<MainOverlayType[]>(['MA'])) {
   const code = ref('sh600000');
   const market = ref('cn');
   const name = ref('A');
@@ -74,7 +99,7 @@ function mountChart() {
         market,
         name,
         subIndicator: ref<SubIndicatorType>('VOL'),
-        mainOverlay: ref<MainOverlayType>('MA'),
+        mainOverlay,
       });
       return () => null;
     },
@@ -92,6 +117,7 @@ describe('useChart 切股丢弃旧请求', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mocks.state.loader = null;
+    mocks.state.indicators = [];
     vi.clearAllMocks();
   });
 
@@ -282,5 +308,59 @@ describe('useChart 切股丢弃旧请求', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('useChart 主图叠加 MA / BOLL', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mocks.state.loader = null;
+    mocks.state.indicators = [];
+    vi.clearAllMocks();
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd !== 'get_kline') return undefined;
+      return A_MAIN;
+    });
+  });
+
+  afterEach(() => {
+    teardown?.();
+    teardown = null;
+  });
+
+  function overlayNames() {
+    return mocks.state.indicators
+      .filter((item) => item.paneId === 'candle_pane')
+      .map((item) => item.name);
+  }
+
+  it('默认只叠加 MA', async () => {
+    const { api } = mountChart();
+    await api.initChart('daily');
+    expect(overlayNames()).toEqual(['MA']);
+  });
+
+  it('可同时叠加 MA 与 BOLL，关掉一项只移除该项', async () => {
+    const overlay = ref<MainOverlayType[]>(['MA', 'BOLL']);
+    const { api } = mountChart(overlay);
+    await api.initChart('daily');
+    expect(overlayNames()).toEqual(['MA', 'BOLL']);
+
+    overlay.value = ['BOLL'];
+    await nextTick();
+    expect(overlayNames()).toEqual(['BOLL']);
+
+    overlay.value = [];
+    await nextTick();
+    expect(overlayNames()).toEqual([]);
+  });
+
+  it('切周期后仍按当前开关重建叠加，不会丢 BOLL', async () => {
+    const overlay = ref<MainOverlayType[]>(['MA', 'BOLL']);
+    const { api } = mountChart(overlay);
+    await api.initChart('daily');
+    await api.loadData('daily');
+    await api.initChart('weekly');
+    expect(overlayNames()).toEqual(['MA', 'BOLL']);
   });
 });

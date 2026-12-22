@@ -19,9 +19,11 @@ import {
   parseCount,
   parseDefaultSort,
   parseJsonArray,
+  parseMainOverlays,
   parseThemeMode,
   parseTickerChartEnabled,
   parseTickerChartStyle,
+  serializeMainOverlays,
 } from './prefs';
 
 describe('parseJsonArray', () => {
@@ -206,6 +208,46 @@ describe('parseTickerChartStyle', () => {
     expect(parseTickerChartStyle(undefined)).toBe('axis');
     expect(parseTickerChartStyle('')).toBe('axis');
     expect(parseTickerChartStyle('bogus')).toBe('axis');
+  });
+});
+
+describe('parseMainOverlays', () => {
+  it('缺键退回只开 MA —— 与独立开关之前的初始状态一致', () => {
+    expect(parseMainOverlays(undefined)).toEqual(['MA']);
+    expect(parseMainOverlays('')).toEqual(['MA']);
+  });
+
+  it('旧版互斥单选留下的裸字符串按只开那一项读回', () => {
+    expect(parseMainOverlays('MA')).toEqual(['MA']);
+    expect(parseMainOverlays('BOLL')).toEqual(['BOLL']);
+  });
+
+  it('JSON 数组可表达四种组合，空数组是合法的全部关闭', () => {
+    expect(parseMainOverlays('["MA"]')).toEqual(['MA']);
+    expect(parseMainOverlays('["BOLL"]')).toEqual(['BOLL']);
+    expect(parseMainOverlays('["MA","BOLL"]')).toEqual(['MA', 'BOLL']);
+    expect(parseMainOverlays('["BOLL","MA"]')).toEqual(['MA', 'BOLL']);
+    expect(parseMainOverlays('[]')).toEqual([]);
+  });
+
+  it('坏 JSON、非数组、未知名字退回默认，不把主图指标整段抹掉', () => {
+    expect(parseMainOverlays('{')).toEqual(['MA']);
+    expect(parseMainOverlays('"MA"')).toEqual(['MA']);
+    expect(parseMainOverlays('{"MA":true}')).toEqual(['MA']);
+    expect(parseMainOverlays('["MACD"]')).toEqual(['MA']);
+  });
+
+  it('none/off 视为全部关闭', () => {
+    expect(parseMainOverlays('none')).toEqual([]);
+    expect(parseMainOverlays('off')).toEqual([]);
+  });
+});
+
+describe('serializeMainOverlays', () => {
+  it('落库写成固定顺序的 JSON 数组', () => {
+    expect(serializeMainOverlays(['BOLL', 'MA'])).toBe('["MA","BOLL"]');
+    expect(serializeMainOverlays([])).toBe('[]');
+    expect(serializeMainOverlays(['MA', 'MA'])).toBe('["MA"]');
   });
 });
 

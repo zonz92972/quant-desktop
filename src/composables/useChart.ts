@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { KLineData as KCLineData, DataLoader } from 'klinecharts';
 import type { KLineData, PeriodType, SubIndicatorType, MainOverlayType } from '@/types';
 import { useSettingsStore } from '@/stores/settings';
+import { DEFAULT_MAIN_OVERLAYS } from '@/utils/prefs';
+import { MAIN_OVERLAY_NAMES, overlayLineStyles } from '@/utils/mainOverlay';
 import { subPaneHeight } from '@/utils/paneSize';
 import { minuteKSpan } from './minutePeriod';
 import { useChartCore } from './useChartCore';
@@ -12,7 +14,7 @@ const SUB_PANE_ID = 'sub_indicator_pane';
 
 /**
  * K 线图 composable — 用于日/周/月 K 及分钟 K 线图。
- * 含历史数据懒加载、MA 主图叠加、副图指标切换等逻辑。
+ * 含历史数据懒加载、MA / BOLL 主图叠加、副图指标切换等逻辑。
  */
 export function useChart(options: {
   chartRef: Ref<HTMLElement | null>;
@@ -20,10 +22,10 @@ export function useChart(options: {
   market: MaybeRef<string>;
   name?: MaybeRef<string>;
   subIndicator?: MaybeRef<SubIndicatorType>;
-  mainOverlay?: MaybeRef<MainOverlayType>;
+  mainOverlay?: MaybeRef<MainOverlayType[]>;
 }) {
   const settings = useSettingsStore();
-  const { chart, loading, error, currentPeriod, volIndicatorConfig, periodToKlinecharts, syncPrecision: syncPrecisionCore, initChartCore, disposeChart: disposeChartCore, reapplyStyles } = useChartCore(options);
+  const { chart, loading, error, currentPeriod, themeColors, volIndicatorConfig, periodToKlinecharts, syncPrecision: syncPrecisionCore, initChartCore, disposeChart: disposeChartCore, reapplyStyles } = useChartCore(options);
 
   let abortController: AbortController | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -283,27 +285,56 @@ export function useChart(options: {
 
   // ---- 主图叠加指标 ----
 
-  /** 主图叠加的指标名集合 — 切换时用于移除另一个 */
-  const MAIN_OVERLAY_NAMES: MainOverlayType[] = ['MA', 'BOLL'];
+  function currentMainOverlays(): MainOverlayType[] {
+    return unref(options.mainOverlay) ?? [...DEFAULT_MAIN_OVERLAYS];
+  }
 
   /**
-   * 同步主图叠加指标（MA / BOLL）。
-   * 二者均为价格类指标（series: 'price'），叠加在蜡烛 pane（candle_pane）上，而非副图窗格。
-   * isStack=true 表示叠加，避免替换主图；切换时先移除另一个再确保当前指标存在。
+   * 主图叠加指标的实例配置。MA / BOLL 都是价格类指标（series: 'price'），
+   * 叠在蜡烛 pane 上。两边各自带 lines 配色：klinecharts 按指标自己的
+   * figure 下标取色，不给实例色的话 BOLL 中轨会和 MA5 撞成同一色。
+   * 实例级 styles 不会被全局 setStyles 改掉，主题切换时要 overrideIndicator。
    */
-  function syncMainOverlay(name: MainOverlayType) {
-    if (!chart.value) return;
-    for (const other of MAIN_OVERLAY_NAMES) {
-      if (other !== name) {
-        chart.value.removeIndicator({ paneId: 'candle_pane', name: other });
-      }
+  function mainOverlayConfig(name: MainOverlayType) {
+    const colors = themeColors();
+    if (name === 'MA') {
+      return {
+        name,
+        calcParams: [5, 10, 20, 60],
+        paneId: 'candle_pane',
+        zLevel: 1,
+        styles: { lines: overlayLineStyles(colors.lineColors.slice(0, 4)) },
+      };
     }
-    const existing = chart.value.getIndicators({ paneId: 'candle_pane', name });
-    if (existing.length === 0) {
-      const config = name === 'MA'
-        ? { name, calcParams: [5, 10, 20, 60], paneId: 'candle_pane' }
-        : { name, paneId: 'candle_pane' };
-      chart.value.createIndicator(config, true);
+    return {
+      name,
+      paneId: 'candle_pane',
+      zLevel: 0,
+      styles: { lines: overlayLineStyles(colors.bollLineColors) },
+    };
+  }
+
+  /**
+   * 按当前开关同步主图叠加。isStack=true 表示叠在蜡烛上，避免替换主图。
+   * 关掉的指标移除，打开且尚未创建的补上；已在图上的只刷新配色。
+   */
+  function syncMainOverlays(enabled: MainOverlayType[]) {
+    if (!chart.value) return;
+    const wanted = new Set(enabled);
+    for (const name of MAIN_OVERLAY_NAMES) {
+      const existing = chart.value.getIndicators({ paneId: 'candle_pane', name });
+      if (!wanted.has(name)) {
+        if (existing.length > 0) {
+          chart.value.removeIndicator({ paneId: 'candle_pane', name });
+        }
+        continue;
+      }
+      const config = mainOverlayConfig(name);
+      if (existing.length === 0) {
+        chart.value.createIndicator(config, true);
+      } else {
+        chart.value.overrideIndicator(config);
+      }
     }
   }
 
@@ -392,8 +423,8 @@ export function useChart(options: {
     observePaneResize();
 
     if (period !== 'minute') {
-      // 叠加主图指标（MA/BOLL）到蜡烛 pane
-      syncMainOverlay(unref(options.mainOverlay) ?? 'MA');
+      // 叠加主图指标（MA / BOLL，可同时开）到蜡烛 pane
+      syncMainOverlays(currentMainOverlays());
 
       // 周期切换后确保副图指标还在
       if (options.subIndicator) {
@@ -435,6 +466,10 @@ export function useChart(options: {
     if (chart.value && unref(options.subIndicator) === 'VOL') {
       chart.value.overrideIndicator(volIndicatorConfig(SUB_PANE_ID) as any);
     }
+    // 主图叠加的 lines 是创建时写入的实例级 styles，全局 setStyles 压不到
+    if (chart.value && currentPeriod.value !== 'minute') {
+      syncMainOverlays(currentMainOverlays());
+    }
   });
 
   if (options.subIndicator) {
@@ -445,8 +480,8 @@ export function useChart(options: {
 
   if (options.mainOverlay) {
     watch(() => unref(options.mainOverlay)!, (newVal) => {
-      syncMainOverlay(newVal);
-    });
+      syncMainOverlays(newVal ?? [...DEFAULT_MAIN_OVERLAYS]);
+    }, { deep: true });
   }
 
   return {

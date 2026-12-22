@@ -10,7 +10,7 @@ const props = defineProps<{
   name?: string;
   period: PeriodType;
   subIndicator: SubIndicatorType;
-  mainOverlay: MainOverlayType;
+  mainOverlay: MainOverlayType[];
 }>();
 
 const chartRef = ref<HTMLElement | null>(null);
