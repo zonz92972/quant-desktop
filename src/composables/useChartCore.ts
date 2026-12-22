@@ -5,6 +5,7 @@ import type { PeriodType } from '@/types';
 import { useSettingsStore } from '@/stores/settings';
 import { getPricePrecision } from '@/utils/format';
 import { hexToRgba } from '@/utils/color';
+import { bollLineColors } from '@/utils/mainOverlay';
 import { isMinuteK, minuteKSpan } from './minutePeriod';
 
 /**
@@ -75,6 +76,7 @@ export function useChartCore(options: {
       volumeBarDown: hexToRgba(down, isDark ? 0.5 : 0.55),
       volumeBarNoChange: hexToRgba(noChange, isDark ? 0.45 : 0.5),
       lineColors,
+      bollLineColors: bollLineColors(isDark),
     };
   }
 

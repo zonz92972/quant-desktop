@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import type { WatchItem, PeriodType, SubIndicatorType, MainOverlayType } from '@/types';
+import type { WatchItem, PeriodType, SubIndicatorType } from '@/types';
 import { useQuoteStore } from '@/stores/quote';
+import { useSettingsStore } from '@/stores/settings';
 import { useMinuteKUnavailable } from '@/composables/minutePeriod';
 import { useEscapeKey } from '@/composables/useEscapeKey';
 import { formatCode, cnCategory } from '@/utils/format';
@@ -23,11 +24,12 @@ const emit = defineEmits<{
 }>();
 
 const quoteStore = useQuoteStore();
+const settings = useSettingsStore();
 const quote = computed(() => quoteStore.getQuote(props.item.code, props.item.market));
 
 const activePeriod = ref<PeriodType>('minute');
 const activeSubIndicator = ref<SubIndicatorType>('VOL');
-const activeMainOverlay = ref<MainOverlayType>('MA');
+const activeMainOverlay = computed(() => settings.klineMainOverlays);
 
 // 新浪数据源不支持 1 分钟：若正在查看 1 分钟时切到新浪，自动回落到 5 分钟。
 useMinuteKUnavailable(activePeriod);
@@ -60,7 +62,8 @@ useEscapeKey(() => emit('close'));
             <ChartSwitcher v-model="activePeriod" />
             <MainOverlaySwitcher
               v-if="activePeriod !== 'minute'"
-              v-model="activeMainOverlay"
+              :model-value="activeMainOverlay"
+              @update:model-value="settings.setKlineMainOverlays"
             />
           </div>
           <SubIndicatorSwitcher

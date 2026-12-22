@@ -24,7 +24,7 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "your-password"
 测试约定：
 
 - **只 mock Tauri 边界**（`@tauri-apps/api/*` 的 `invoke`/`listen`/`emit`）。Pinia 与 store 用真的 —— 被钉的行为就是 store 自己的。需要 `document` 的 spec 在文件头加 `// @vitest-environment happy-dom`，不切全局环境。
-- **组件测不了的纯逻辑抽到 `src/utils/`**：`dragSort`、`paging`、`watchGroups`、`minuteBars`、`minuteAxis`、`theme`、`webLog` 都是这么来的。
+- **组件测不了的纯逻辑抽到 `src/utils/`**：`dragSort`、`paging`、`watchGroups`、`minuteBars`、`minuteAxis`、`theme`、`webLog`、`mainOverlay` 都是这么来的。
 
 重点 spec（其余 spec 覆盖解析兜底、格式、拖拽落点等，细节读 spec 本身）：
 
@@ -33,7 +33,8 @@ $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "your-password"
 - `stores/market.spec.ts` — 刷新并发：过期响应不落地、in-flight 与切时段交错。
 - `utils/hotkey.spec.ts` — 裸键/只带 Shift 的组合不得当热键，修饰键顺序两端一致。
 - `composables/useTickerWindowHeight.spec.ts` — 行情条并发改高只补偿一次。
-- `composables/useChart.spec.ts` — 切股/切周期后旧 forward 响应被代次丢弃，不会 prepend 到新标的；同一标的的 forward 仍正常回调；forward 只回传新增 bar，分钟 K 不声明还有更早数据，加载失败后不再前向翻页。
+- `composables/useChart.spec.ts` — 切股/切周期后旧 forward 响应被代次丢弃，不会 prepend 到新标的；同一标的的 forward 仍正常回调；forward 只回传新增 bar，分钟 K 不声明还有更早数据，加载失败后不再前向翻页；主图 MA / BOLL 可同时叠加，关掉一项只移除该项。
+- `utils/mainOverlay.spec.ts` / `utils/prefs.spec.ts` 的 `parseMainOverlays` — 独立开关切换，以及旧版裸字符串 `MA`/`BOLL` 的读回。
 - `utils/tickerSparkline.spec.ts` — 早盘/全天横轴与两种画法的绘制指令。
 
 不覆盖，别把缺席当疏漏：Vue 组件渲染（无 `@vue/test-utils`）、拖拽 DOM 事件（只测落点算术）、纯视觉（配色、间距、图标）。`cargo test` 覆盖 Rust 侧（响应解析、时段、搜索与导入匹配、分组归属/迁移、日志工具、行情条位置边界）；`vue-tsc` 负责类型；暂无 lint 命令。
@@ -179,7 +180,7 @@ DataSource → Scheduler → QuoteCache（内存 + SQLite）
 
 跨窗口设置：`setSetting` 写库并广播 `settings-changed`；ticker 直接 `applyRemoteSetting`，**不得回广播**（会来回弹）。`datasource-changed` 单独一条，因为它还有每窗口的副作用。主题不需要专线：两个窗口各自用本窗口的 `matchMedia` 解析 —— ticker 的窗口没被钉过，读到的是系统真值。
 
-K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick 颜色显式对齐，底部是带 MA5/10/20 的 `VOL`。切股/切周期时主请求由 `AbortController` 丢弃，forward/增量由 `dataEpoch` 丢弃 —— 图表实例与 `allData` 跨标的复用，旧响应的 prepend 会让新标的的图上多出一段旧历史。分钟 K 不做前向翻页（mkline 的 `end_date` 不生效，返回的仍是最近一段）；forward 只把去重后的 bar 交给图表，否则 prepend 会叠出重复段。
+K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick 颜色显式对齐，底部是带 MA5/10/20 的 `VOL`。主图叠加 MA / BOLL 可独立开关（含同时开、全关），偏好存在 `kline_main_overlay`；旧库里的裸字符串 `MA`/`BOLL` 按只开那一项读回。两边各自带实例级 lines 配色，否则 BOLL 会和均线抢同一套色板；主题切换须 `overrideIndicator`，全局 `setStyles` 压不到实例色。切股/切周期时主请求由 `AbortController` 丢弃，forward/增量由 `dataEpoch` 丢弃 —— 图表实例与 `allData` 跨标的复用，旧响应的 prepend 会让新标的的图上多出一段旧历史。分钟 K 不做前向翻页（mkline 的 `end_date` 不生效，返回的仍是最近一段）；forward 只把去重后的 bar 交给图表，否则 prepend 会叠出重复段。
 
 ### Logging
 
@@ -213,6 +214,7 @@ K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick
 | `watchlist_default_sort` | `""` | JSON `{key, order}`，空 = 不自排 |
 | `color_scheme` | `cn` | `cn` 红涨绿跌 / `us` 反过来 |
 | `boss_key` | `""` | 空 = 不注册任何全局热键 |
+| `kline_main_overlay` | `["MA"]` | K 线主图叠加 JSON 数组；可同时含 `MA` 与 `BOLL`，`[]` 为全关。旧值裸字符串 `MA`/`BOLL` 按只开那一项读回 |
 
 键名一律从 `db::keys` 取：裸字符串拼错不会编译失败，只会让 `get_setting` 返回 `None`、调用方静默用兜底值，症状是「这个设置永远不生效」。
 
@@ -242,6 +244,7 @@ K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick
 - [ci.yml](.github/workflows/ci.yml) — push/PR：前端 `vue-tsc` + vitest；Windows job 跑 `cargo check`（default + `--features store`）与 `cargo test`；`backend-linux` job 编译并运行 Linux-only 的 `linux_backend` 用例。
 - [pages.yml](.github/workflows/pages.yml) — 官网：`site-assets.mjs` 校验后发布；PR 只校验。
 - [store-release.yml](.github/workflows/store-release.yml) — 手动 MSIX：`--features store` 构建后 `msiexec /a` + `makeappx` 重打包；`store` feature 关 updater、Windows 自启换 StartupTask。**任务栏图标**取自包资源而非 exe 内嵌图标（exe/msi 版没有包身份，所以正常）：必须带 `Square44x44Logo.targetsize-N_altform-unplated/lightunplated` 变体（`npm run msix:icons` 生成、产物提交）并由 `makepri` 编进 `resources.pri`，否则 Windows 按 plated 语义画一块底板，颜色取 `BackgroundColor`（`transparent` 会解析成系统强调色）。manifest 的图片路径不能带限定符；生成后必须回读 dump 确认 `AlternateForm-UNPLATED/LIGHTUNPLATED` 真在里面（空索引同样返回 0）。
+- [build-windows-custom.yml](.github/workflows/build-windows-custom.yml) — 手动触发的 Windows x64 NSIS 构建，产物上传为 Actions artifact。`tauri.conf.json` 开了 `createUpdaterArtifacts`，缺 `TAURI_SIGNING_PRIVATE_KEY` 时必须用 `--config` 关掉 updater 产物，否则个人 fork 上零密钥构建会失败。
 
 ## 依赖版本钉子
 

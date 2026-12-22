@@ -1,0 +1,74 @@
+name: Build Windows (custom)
+
+# 个人 fork 用的 Windows 安装包构建。只手动触发，不跟 push/PR 抢 runner。
+# 不创建 GitHub Release，也不要求上游的 updater 签名密钥。
+#
+# 触发：仓库 Actions 页 → 本工作流 → Run workflow。
+# 产物：该次 run 的 Artifacts 里下载 quant-desktop-windows-x64-nsis（NSIS .exe）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          cache-targets: true
+          cache-on-failure: true
+
+      - name: Cache Tauri tools (NSIS)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/tauri
+            ~/.local/share/tauri
+            ~/AppData/Local/Temp/.tauri
+          key: tauri-tools-windows-nsis
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build NSIS installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          # tauri.conf.json 默认 createUpdaterArtifacts=true。没有签名私钥时
+          # `tauri build` 会在打包阶段失败；fork 上通常没配这对 secrets。
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            Write-Host "TAURI_SIGNING_PRIVATE_KEY is not set; building without updater artifacts."
+            npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          } else {
+            Write-Host "TAURI_SIGNING_PRIVATE_KEY is set; updater artifacts will be signed."
+            npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: quant-desktop-windows-x64-nsis
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14

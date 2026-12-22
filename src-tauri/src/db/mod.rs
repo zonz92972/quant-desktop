@@ -47,6 +47,9 @@ pub mod keys {
     pub const COLOR_SCHEME: &str = "color_scheme";
     /// 老板键(全局快捷键,按下即隐藏主窗口)。空串表示不设 —— 见 `crate::hotkey`。
     pub const BOSS_KEY: &str = "boss_key";
+    /// K 线主图叠加。JSON 数组 `["MA"]` / `["BOLL"]` / `["MA","BOLL"]` / `[]`。
+    /// 旧版互斥单选留下的裸字符串 `MA` / `BOLL` 由前端按只开那一项读回。
+    pub const KLINE_MAIN_OVERLAY: &str = "kline_main_overlay";
 
     // ── 窗口几何:不在设置页里,由窗口 move/resize/close 事件自动持久化 ──
     pub const WINDOW_X: &str = "window_x";
@@ -394,6 +397,8 @@ impl Database {
         // 通用。默认不占用任何全局热键:注册一个用户没要的组合键会去抢别的软件
         // 已经在用的键,而失败的提示用户根本看不到(设置页没开)。空串 = 不注册。
         (keys::BOSS_KEY, ""),
+        // 主图默认只开均线，与独立开关之前的初始状态一致。空数组表示全部关闭。
+        (keys::KLINE_MAIN_OVERLAY, r#"["MA"]"#),
     ];
 
     /// Insert default settings values (default data source is Tencent)
@@ -1924,6 +1929,7 @@ mod tests {
                 "watchlist_default_sort",
                 "color_scheme",
                 "boss_key",
+                "kline_main_overlay",
             ]
         );
     }
@@ -2028,6 +2034,18 @@ mod tests {
             .map(|(_, v)| *v)
             .expect("ticker_chart_style 应在默认值表里");
         assert_eq!(v, "axis", "分时线默认带刻度");
+    }
+
+    /// 主图叠加默认只开均线。写成裸字符串 `MA` 也能被前端读回，但新装应直接
+    /// 落 JSON 数组，避免和「独立开关」的新格式分叉。
+    #[test]
+    fn kline_main_overlay_defaults_to_ma_array() {
+        let v = Database::DEFAULT_SETTINGS
+            .iter()
+            .find(|(k, _)| *k == keys::KLINE_MAIN_OVERLAY)
+            .map(|(_, v)| *v)
+            .expect("kline_main_overlay 应在默认值表里");
+        assert_eq!(v, r#"["MA"]"#, "主图默认只开均线");
     }
 
     #[test]

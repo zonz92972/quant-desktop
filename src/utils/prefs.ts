@@ -211,3 +211,53 @@ export function parseThemeMode(raw: string | undefined): ThemeMode {
 export function parseAccelerator(raw: string | undefined): string {
   return raw && isValidAccelerator(raw) ? raw : '';
 }
+
+/** 主图可叠加的指标，顺序即同时开启时的创建顺序（MA 在下、BOLL 图例接在后面）。 */
+export const MAIN_OVERLAY_NAMES = ['MA', 'BOLL'] as const;
+export type MainOverlayName = (typeof MAIN_OVERLAY_NAMES)[number];
+
+/** 缺键时的默认：只开均线 —— 与改成独立开关之前的初始状态一致。 */
+export const DEFAULT_MAIN_OVERLAYS: MainOverlayName[] = ['MA'];
+
+/** 设置表里的键。前端读写，后端只负责存字符串。 */
+export const KLINE_MAIN_OVERLAY_KEY = 'kline_main_overlay';
+
+function isMainOverlayName(value: unknown): value is MainOverlayName {
+  return value === 'MA' || value === 'BOLL';
+}
+
+function normalizeMainOverlays(values: unknown[]): MainOverlayName[] {
+  const wanted = new Set(values.filter(isMainOverlayName));
+  return MAIN_OVERLAY_NAMES.filter((name) => wanted.has(name));
+}
+
+/**
+ * 主图叠加偏好。新值是 JSON 数组（`["MA"]` / `["MA","BOLL"]` / `[]`）。
+ *
+ * 旧值是互斥单选留下的裸字符串 `MA` / `BOLL`：按「只开那一项」读回，
+ * 用户下次拨开关时会被改写成 JSON 数组，不单独做迁移。
+ * 缺键、空串、坏 JSON、未知名字都退回默认的只开 MA，避免坏配置把主图指标整段抹掉。
+ * 显式空数组 `[]` 是合法的「全部关闭」，不能当成缺键。
+ */
+export function parseMainOverlays(raw: string | undefined): MainOverlayName[] {
+  if (raw == null) return [...DEFAULT_MAIN_OVERLAYS];
+  const trimmed = raw.trim();
+  if (!trimmed) return [...DEFAULT_MAIN_OVERLAYS];
+  if (trimmed === 'MA' || trimmed === 'BOLL') return [trimmed];
+  if (trimmed === 'none' || trimmed === 'off') return [];
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed)) return [...DEFAULT_MAIN_OVERLAYS];
+    const normalized = normalizeMainOverlays(parsed);
+    // 非空数组里一个认得的名字都没有：当坏配置，退回默认，而不是静默全关
+    if (normalized.length === 0 && parsed.length > 0) return [...DEFAULT_MAIN_OVERLAYS];
+    return normalized;
+  } catch {
+    return [...DEFAULT_MAIN_OVERLAYS];
+  }
+}
+
+/** 落库一律写成 JSON 数组，顺序固定为 MA、BOLL。 */
+export function serializeMainOverlays(overlays: readonly MainOverlayName[]): string {
+  return JSON.stringify(normalizeMainOverlays([...overlays]));
+}
