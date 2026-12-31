@@ -1,4 +1,4 @@
-// 主图叠加指标的纯逻辑：开关切换、以及同时画 MA / BOLL 时的配色。
+// 主图叠加指标的纯逻辑：开关切换、以及同时画 MA / BOLL 时的配色与线型。
 // 组件测不了这些，抽到这里用 spec 钉住。
 
 import {
@@ -27,21 +27,51 @@ export function isMainOverlayEnabled(
 }
 
 /**
- * BOLL 三条线的颜色。MA 占用全局 `indicator.lines` 的前四色，BOLL 若也从
- * 第 0 色起算，中轨会和 MA5 同色、上下轨会和 MA10/MA20 撞车。这里给 BOLL
- * 单独一套，深浅主题都保证和均线能分开看。
+ * MA5/10/20/60 的固定色板，与 useChartCore.themeColors().lineColors 前四色一致。
+ * BOLL 选色时拿它做对照，避免再撞上均线。
+ */
+export function maLineColors(isDark: boolean): [string, string, string, string] {
+  return isDark
+    ? ['#F1F1F1', '#FFD302', '#E454CE', '#32CD32']
+    : ['#333333', '#CC8800', '#B8308F', '#1E8C4A'];
+}
+
+/**
+ * BOLL 用独立的靛紫族，避开均线的灰/橙/品红/绿。
+ * UP/DN 同色虚线，MID 用更亮的一档，方便和上下轨区分。
  */
 export function bollLineColors(isDark: boolean): [string, string, string] {
   return isDark
-    ? ['#01C5C4', '#58A6FF', '#FF9B3D']
-    : ['#0A8A8A', '#0969DA', '#C45C00'];
+    ? ['#A5B4FC', '#F5D0FE', '#A5B4FC']
+    : ['#3730A3', '#7E22CE', '#3730A3'];
 }
 
-export function overlayLineStyles(colors: readonly string[]) {
+export interface OverlayLineStyle {
+  style: 'solid' | 'dashed';
+  smooth: false;
+  size: number;
+  color: string;
+  dashedValue?: number[];
+}
+
+export function overlayLineStyles(colors: readonly string[]): OverlayLineStyle[] {
   return colors.map((color) => ({
     style: 'solid' as const,
     smooth: false,
     size: 1,
     color,
   }));
+}
+
+/**
+ * BOLL 线型：上下轨长虚线，中轨短虚线且略粗。
+ * 中轨默认等于 MA20，实线会完全叠在 MA20 下面；虚线画在均线之上才能看见。
+ */
+export function bollLineStyles(isDark: boolean): OverlayLineStyle[] {
+  const [up, mid, dn] = bollLineColors(isDark);
+  return [
+    { style: 'dashed', dashedValue: [6, 4], smooth: false, size: 1, color: up },
+    { style: 'dashed', dashedValue: [2, 2], smooth: false, size: 2, color: mid },
+    { style: 'dashed', dashedValue: [6, 4], smooth: false, size: 1, color: dn },
+  ];
 }

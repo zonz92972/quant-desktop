@@ -5,7 +5,7 @@ import type { PeriodType } from '@/types';
 import { useSettingsStore } from '@/stores/settings';
 import { getPricePrecision } from '@/utils/format';
 import { hexToRgba } from '@/utils/color';
-import { bollLineColors } from '@/utils/mainOverlay';
+import { bollLineColors, maLineColors } from '@/utils/mainOverlay';
 import { isMinuteK, minuteKSpan } from './minutePeriod';
 
 /**
@@ -49,9 +49,7 @@ export function useChartCore(options: {
     const noChange = '#8b949e';
     // 多条均线配色。MA5/10/20/60 按顺序取前四个；分时均价线固定取第 2 个（与 MA10 同色），
     // 两张图的黄线含义对得上。
-    const lineColors = isDark
-      ? ['#F1F1F1', '#FFD302', '#E454CE', '#32CD32', '#01C5C4']
-      : ['#333333', '#CC8800', '#B8308F', '#1E8C4A', '#0A8A8A'];
+    const lineColors = [...maLineColors(isDark), isDark ? '#01C5C4' : '#0A8A8A'];
     return {
       up,
       down,
