@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bollLineColors, isMainOverlayEnabled, toggleMainOverlay } from './mainOverlay';
+import {
+  BOLL_OVERLAY_ZLEVEL,
+  MA_OVERLAY_ZLEVEL,
+  bollLineColors,
+  bollLineStyles,
+  isMainOverlayEnabled,
+  maLineColors,
+  toggleMainOverlay,
+} from './mainOverlay';
 
 describe('toggleMainOverlay', () => {
   it('独立开关：可只开 MA、只开 BOLL、同时开、或全关', () => {
@@ -23,11 +31,35 @@ describe('isMainOverlayEnabled', () => {
 });
 
 describe('bollLineColors', () => {
-  it('深浅主题各给三条互不相同的颜色，避免和均线抢同一套色板', () => {
-    const dark = bollLineColors(true);
-    const light = bollLineColors(false);
-    expect(new Set(dark).size).toBe(3);
-    expect(new Set(light).size).toBe(3);
-    expect(dark).not.toEqual(light);
+  it('深浅主题的 BOLL 色都不与四条均线撞色', () => {
+    for (const isDark of [true, false]) {
+      const boll = bollLineColors(isDark);
+      const ma = maLineColors(isDark);
+      expect(new Set(boll).size).toBe(2);
+      expect(boll[0]).toBe(boll[2]);
+      expect(boll[1]).not.toBe(boll[0]);
+      for (const color of boll) {
+        expect(ma).not.toContain(color);
+      }
+      expect(boll).not.toEqual(bollLineColors(!isDark));
+    }
+  });
+});
+
+describe('overlay z-order', () => {
+  it('BOLL 画在 MA 之上，且两者都在蜡烛之上（zLevel >= 0）', () => {
+    expect(MA_OVERLAY_ZLEVEL).toBeGreaterThanOrEqual(0);
+    expect(BOLL_OVERLAY_ZLEVEL).toBeGreaterThan(MA_OVERLAY_ZLEVEL);
+  });
+});
+
+describe('bollLineStyles', () => {
+  it('上下轨长虚线，中轨短虚线且更粗，颜色与 bollLineColors 一致', () => {
+    const styles = bollLineStyles(false);
+    const colors = bollLineColors(false);
+    expect(styles.map((s) => s.color)).toEqual([...colors]);
+    expect(styles[0]).toMatchObject({ style: 'dashed', dashedValue: [6, 4], size: 1 });
+    expect(styles[1]).toMatchObject({ style: 'dashed', dashedValue: [2, 2], size: 2 });
+    expect(styles[2]).toMatchObject({ style: 'dashed', dashedValue: [6, 4], size: 1 });
   });
 });

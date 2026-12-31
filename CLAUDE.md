@@ -102,6 +102,7 @@ CSP 必须放行 `connect-src 'self' ipc: http://ipc.localhost`（Windows 走 `h
 | `set_watch_groups` 传空列表 | 拒绝；全不勾是易误触，静默删数据代价太大。彻底删除走 `remove_watch` |
 | 删除分组 | 只删归属；孤儿并入兜底分组，仍在其它分组的不动；最后一个分组不可删 |
 | 重命名分组 | 拒绝空名、超长、重名 |
+| 新建分组 | 插到展示顺序最前（`sort_order = MIN-1`）；已有分组相对顺序不变。默认分组是当前最前的那个，不是按名字钉死的「自选股」 |
 
 迁移用 `groups_migrated` 标记而不是「关联表是否为空」：用户可能合法地清空所有分组的成员而池里仍有行，空表检查会在下次启动重新播种。老数据按旧全局 `sort_order` 填入组内顺序，并回填 `ticker_order`。
 
@@ -180,7 +181,7 @@ DataSource → Scheduler → QuoteCache（内存 + SQLite）
 
 跨窗口设置：`setSetting` 写库并广播 `settings-changed`；ticker 直接 `applyRemoteSetting`，**不得回广播**（会来回弹）。`datasource-changed` 单独一条，因为它还有每窗口的副作用。主题不需要专线：两个窗口各自用本窗口的 `matchMedia` 解析 —— ticker 的窗口没被钉过，读到的是系统真值。
 
-K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick 颜色显式对齐，底部是带 MA5/10/20 的 `VOL`。主图叠加 MA / BOLL 可独立开关（含同时开、全关），偏好存在 `kline_main_overlay`；旧库里的裸字符串 `MA`/`BOLL` 按只开那一项读回。两边各自带实例级 lines 配色，否则 BOLL 会和均线抢同一套色板；主题切换须 `overrideIndicator`，全局 `setStyles` 压不到实例色。切股/切周期时主请求由 `AbortController` 丢弃，forward/增量由 `dataEpoch` 丢弃 —— 图表实例与 `allData` 跨标的复用，旧响应的 prepend 会让新标的的图上多出一段旧历史。分钟 K 不做前向翻页（mkline 的 `end_date` 不生效，返回的仍是最近一段）；forward 只把去重后的 bar 交给图表，否则 prepend 会叠出重复段。
+K 线：蜡烛按 `compareRule: 'previous_close'`（红涨绿跌灰平），wick 颜色显式对齐，底部是带 MA5/10/20 的 `VOL`。主图叠加 MA / BOLL 可独立开关（含同时开、全关），偏好存在 `kline_main_overlay`；旧库里的裸字符串 `MA`/`BOLL` 按只开那一项读回。两边各自带实例级 lines 配色，否则 BOLL 会和均线抢同一套色板；BOLL 用靛紫虚线，zLevel 高于 MA 且 >= 0，因此画在均线和蜡烛之上；否则中轨与 MA20 重合时会被实线盖住。主题切换须 `overrideIndicator`，全局 `setStyles` 压不到实例色。切股/切周期时主请求由 `AbortController` 丢弃，forward/增量由 `dataEpoch` 丢弃 —— 图表实例与 `allData` 跨标的复用，旧响应的 prepend 会让新标的的图上多出一段旧历史。分钟 K 不做前向翻页（mkline 的 `end_date` 不生效，返回的仍是最近一段）；forward 只把去重后的 bar 交给图表，否则 prepend 会叠出重复段。
 
 ### Logging
 
