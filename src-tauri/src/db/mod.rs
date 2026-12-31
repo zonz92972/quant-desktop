@@ -945,12 +945,22 @@ impl Database {
         Ok(name)
     }
 
-    /// 新建分组,追加到末尾。返回完整分组行,前端无需再拉一次列表。
+    /// 新建分组,插到展示顺序最前面。已有分组的相对顺序不变。
+    ///
+    /// 默认分组不是按名字钉死的「自选股」,而是 `sort_order` 最小的那一个
+    /// （见 `default_group_id`）。因此新建后，新分组会暂时成为默认分组，
+    /// 直到用户再拖动排序。不把新分组插到第二位：用户要的是出现在列表最前，
+    /// 而且默认分组本来就可以被拖到任意位置。
+    ///
+    /// `sort_order` 取当前最小值减一，已有行不用整体加一。拖拽重排仍会把
+    /// 序号重写成 0..n-1。外部脚本若直接 INSERT，必须自己写入同样的
+    /// `MIN(sort_order)-1`；省略该列会落到 DEFAULT 0，不一定排在最前。
+    /// 返回完整分组行,前端无需再拉一次列表。
     pub fn add_watch_group(&self, name: &str) -> SqliteResult<WatchGroup> {
         let name = Self::validate_group_name(name)?.to_string();
         let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let next: i32 = conn.query_row(
-            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM watch_groups",
+            "SELECT COALESCE(MIN(sort_order), 1) - 1 FROM watch_groups",
             [],
             |row| row.get(0),
         )?;
@@ -1699,12 +1709,22 @@ mod tests {
         db.add_watch("sz300750", "CN", "宁德时代", &[g2]).unwrap();
         let third = watch_id_of(&db, "sz300750");
 
-        // 置顶第三个分组里的股票，不应扰动 g1 的组内顺序
-        let g1_before = db.get_watchlist_snapshot().unwrap().groups[0].watch_ids.clone();
+        // 置顶另一个分组里的股票，不应扰动 g1 的组内顺序。
+        // 新建分组排在最前，所以不能再用 groups[0] 代表 g1。
+        let g1_before = db
+            .get_watchlist_snapshot()
+            .unwrap()
+            .groups
+            .iter()
+            .find(|g| g.id == g1)
+            .unwrap()
+            .watch_ids
+            .clone();
         db.move_group_member_top(g1, third).unwrap();
         let snap = db.get_watchlist_snapshot().unwrap();
         assert_eq!(
-            snap.groups[0].watch_ids, g1_before,
+            snap.groups.iter().find(|g| g.id == g1).unwrap().watch_ids,
+            g1_before,
             "操作别组的股票不应改动本组顺序"
         );
         assert_eq!(
@@ -1747,6 +1767,34 @@ mod tests {
 
         db.reorder_group_members(gid, &[a, b, c]).unwrap();
         assert_eq!(order(&db), vec![a, b, c]);
+
+        drop(db);
+        std::fs::remove_dir_all(&dir).expect("临时测试目录应可清理");
+    }
+
+    #[test]
+    fn new_groups_are_inserted_at_the_front() {
+        let dir = temp_app_dir("gfront");
+        let db = Database::open(dir.clone()).unwrap();
+        let g1 = db.get_watchlist_snapshot().unwrap().default_group_id;
+        let g2 = db.add_watch_group("科技").unwrap();
+        let g3 = db.add_watch_group("银行").unwrap();
+
+        let snap = db.get_watchlist_snapshot().unwrap();
+        let ids: Vec<i64> = snap.groups.iter().map(|g| g.id).collect();
+        assert_eq!(
+            ids,
+            vec![g3.id, g2.id, g1],
+            "新建分组应出现在列表最前，且后建的更靠前"
+        );
+        assert_eq!(
+            snap.default_group_id, g3.id,
+            "默认分组是展示顺序最前的那个，新建后应落到新分组"
+        );
+        assert!(
+            g3.sort_order < g2.sort_order && g2.sort_order < snap.groups[2].sort_order,
+            "sort_order 越小越靠前，外部脚本也按这个口径插入"
+        );
 
         drop(db);
         std::fs::remove_dir_all(&dir).expect("临时测试目录应可清理");
@@ -1911,7 +1959,16 @@ mod tests {
             db.rename_watch_group(g.id, "科技").is_ok(),
             "重命名成自己当前的名字应允许（否则前端失焦提交会莫名报错）"
         );
-        assert_eq!(db.get_watchlist_snapshot().unwrap().groups[1].name, "科技");
+        assert_eq!(
+            db.get_watchlist_snapshot()
+                .unwrap()
+                .groups
+                .iter()
+                .find(|g| g.id == g.id)
+                .unwrap()
+                .name,
+            "科技"
+        );
 
         drop(db);
         std::fs::remove_dir_all(&dir).expect("临时测试目录应可清理");
