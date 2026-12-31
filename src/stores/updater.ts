@@ -59,12 +59,15 @@ export const useUpdaterStore = defineStore('updater', () => {
     // 自更新不可用的构建在此统一拦截（前端唯一的行为判定点；UI 可见性见
     // settings store 的 updaterAvailable）：
     //   - 商店版：更新由 Microsoft Store 分发；
-    //   - 便携版：更新由用户自行下载替换。
+    //   - 便携版：更新由用户自行下载替换；
+    //   - 定制 fork：官方安装包会覆盖本地改动，禁止检查/安装官方更新。
     const settings = useSettingsStore();
     if (settings.isStoreBuild || settings.isPortable) {
       console.log('[updater] Skipping update check — store or portable build');
       return null;
     }
+    console.log('[updater] Skipping update check — custom fork build');
+    return null;
 
     updateStatus.value = 'checking';
     errorMessage.value = '';

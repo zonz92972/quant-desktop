@@ -8,6 +8,7 @@ import {
   parseBool,
   parseColumns,
   parseCount,
+  parseColumnWidths,
   parseDefaultSort,
   parseJsonArray,
   parseThemeMode,
@@ -20,6 +21,7 @@ import {
   clampTickerItems,
   clampTickerRotate,
   type ColumnKey,
+  type ColumnWidths,
   type DefaultSort,
   type ThemeMode,
   type TickerChartStyle,
@@ -76,7 +78,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // 自更新 UI 可见性的单一判定点（状态栏按钮等）。行为层面的拦截在
   // updater store 的 checkForUpdate 内统一处理，此处只管"要不要显示"。
-  const updaterAvailable = computed(() => loaded.value && !isPortable.value && !isStoreBuild.value);
+  // 定制 fork 不提供官方更新入口：官方安装包会覆盖 MA+BOLL 同时叠加。
+  const updaterAvailable = computed(() => false);
 
   // ── 派生配置 ──
   //
@@ -136,6 +139,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   const watchlistDefaultSort = computed<DefaultSort | null>(() =>
     parseDefaultSort(settings.value['watchlist_default_sort']));
+
+  /** 用户拖拽调整后的列宽覆盖（缺键 = 默认宽度，见 utils/prefs）。 */
+  const watchlistColumnWidths = computed<ColumnWidths>(() =>
+    parseColumnWidths(settings.value['watchlist_column_widths']));
 
   const colorScheme = computed<'cn' | 'us'>(() =>
     settings.value['color_scheme'] === 'us' ? 'us' : 'cn');
@@ -264,6 +271,10 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function setWatchlistDefaultSort(sort: DefaultSort | null) {
     await setSetting('watchlist_default_sort', sort ? JSON.stringify(sort) : '');
+  }
+
+  async function setWatchlistColumnWidths(widths: ColumnWidths) {
+    await setSetting('watchlist_column_widths', JSON.stringify(widths));
   }
 
   async function setColorScheme(scheme: 'cn' | 'us') {
@@ -405,6 +416,7 @@ export const useSettingsStore = defineStore('settings', () => {
     indexCodes, marketOverviewVisible, sectorTopN, tickerVisible, tickerTransparent,
     tickerClickWakes,
     tickerItemsPerPage, tickerChartEnabled, tickerChartStyle, watchlistColumns, watchlistDefaultSort,
+    watchlistColumnWidths,
     tickerKeepInScreen, tickerRotateSeconds,
     colorScheme, bossKey, klineMainOverlays,
     // 动作
@@ -416,6 +428,6 @@ export const useSettingsStore = defineStore('settings', () => {
     setTickerChartStyle, setTickerKeepInScreen,
     setKlineMainOverlays,
     setWatchlistColumns,
-    setWatchlistDefaultSort, setColorScheme, setBossKey,
+    setWatchlistDefaultSort, setWatchlistColumnWidths, setColorScheme, setBossKey,
   };
 });
