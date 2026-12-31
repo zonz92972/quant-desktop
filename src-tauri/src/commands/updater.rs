@@ -5,9 +5,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, State};
 use tauri_plugin_updater::UpdaterExt;
 
+/// 本仓库是个人 fork 的定制构建。官方 Leaderxin 安装包会覆盖 MA+BOLL
+/// 同时叠加等本地改动，所以应用内更新检查/安装一律跳过，避免被官方包替换。
+pub fn official_updater_disabled() -> bool {
+    true
+}
+
 /// Core update-check logic (no State dependency). Callable from the tray menu
 /// handler where Tauri's automatic State injection is not available.
 pub async fn do_check_update(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    if official_updater_disabled() {
+        log::info!("[updater] Skipping update check — custom fork build");
+        return Ok(None);
+    }
     let current_version = app
         .config()
         .version
@@ -79,6 +89,10 @@ pub async fn check_update(
         log::info!("[updater] Skipping update check — running in portable mode");
         return Ok(None);
     }
+    if official_updater_disabled() {
+        log::info!("[updater] Skipping update check — custom fork build");
+        return Ok(None);
+    }
     do_check_update(&app).await
 }
 
@@ -107,6 +121,10 @@ pub async fn install_update(
     if portable.0 {
         log::info!("[updater] Skipping update install — running in portable mode");
         return Err("更新功能在绿色版中不可用，请手动下载新版本".to_string());
+    }
+    if official_updater_disabled() {
+        log::info!("[updater] Skipping update install — custom fork build");
+        return Err("定制构建不会安装官方更新，请用本仓库的 Windows 构建工作流重新打包".to_string());
     }
 
     let handle = app.clone();
@@ -268,4 +286,17 @@ pub fn is_trading_session() -> bool {
         session,
         MarketSession::MorningTrade | MarketSession::AfternoonTrade
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::official_updater_disabled;
+
+    #[test]
+    fn custom_fork_disables_official_updater() {
+        assert!(
+            official_updater_disabled(),
+            "定制构建必须关掉官方更新，否则官方安装包会覆盖 MA+BOLL 叠加"
+        );
+    }
 }

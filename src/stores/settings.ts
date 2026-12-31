@@ -78,7 +78,8 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // 自更新 UI 可见性的单一判定点（状态栏按钮等）。行为层面的拦截在
   // updater store 的 checkForUpdate 内统一处理，此处只管"要不要显示"。
-  const updaterAvailable = computed(() => loaded.value && !isPortable.value && !isStoreBuild.value);
+  // 定制 fork 不提供官方更新入口：官方安装包会覆盖 MA+BOLL 同时叠加。
+  const updaterAvailable = computed(() => false);
 
   // ── 派生配置 ──
   //

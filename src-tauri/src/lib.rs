@@ -573,8 +573,10 @@ pub fn run() {
             // Portable mode and Store builds both skip the "check update" tray
             // item: portable updates are user-managed (download & replace the
             // zip), and Store updates are handled by the Microsoft Store itself.
+            // Custom fork builds also skip it: official installers would overwrite
+            // the MA+BOLL overlay.
             #[cfg(not(feature = "store"))]
-            let menu = if is_portable {
+            let menu = if is_portable || crate::commands::updater::official_updater_disabled() {
                 menu
             } else {
                 let check_update_item =
@@ -636,6 +638,10 @@ pub fn run() {
                             // but guard here as a safety net.
                             if app.state::<PortableMode>().0 {
                                 log::info!("[updater] Tray check_update ignored — portable mode");
+                                return;
+                            }
+                            if crate::commands::updater::official_updater_disabled() {
+                                log::info!("[updater] Tray check_update ignored — custom fork build");
                                 return;
                             }
                             let handle = app.clone();
