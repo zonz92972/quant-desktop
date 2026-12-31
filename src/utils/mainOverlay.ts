@@ -8,6 +8,14 @@ import {
 
 export { MAIN_OVERLAY_NAMES, type MainOverlayName };
 
+/**
+ * 主图叠加的绘制层级。klinecharts 里 zLevel >= 0 的指标画在蜡烛之后，
+ * 数值更大的后画、盖在上面。BOLL 必须高于 MA：中轨默认等于 MA20，
+ * 画在下面时重合段会完全看不见。
+ */
+export const MA_OVERLAY_ZLEVEL = 1;
+export const BOLL_OVERLAY_ZLEVEL = 2;
+
 /** 点一下开关：已开则关掉，未开则打开。允许两项都关。 */
 export function toggleMainOverlay(
   current: readonly MainOverlayName[],
@@ -65,7 +73,7 @@ export function overlayLineStyles(colors: readonly string[]): OverlayLineStyle[]
 
 /**
  * BOLL 线型：上下轨长虚线，中轨短虚线且略粗。
- * 中轨默认等于 MA20，实线会完全叠在 MA20 下面；虚线画在均线之上才能看见。
+ * 整组画在 MA 与蜡烛之上；中轨与 MA20 重合时，露出来的是中轨，虚线缝里仍能看到 MA20。
  */
 export function bollLineStyles(isDark: boolean): OverlayLineStyle[] {
   const [up, mid, dn] = bollLineColors(isDark);

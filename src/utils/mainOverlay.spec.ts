@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOLL_OVERLAY_ZLEVEL,
+  MA_OVERLAY_ZLEVEL,
   bollLineColors,
   bollLineStyles,
   isMainOverlayEnabled,
@@ -41,6 +43,13 @@ describe('bollLineColors', () => {
       }
       expect(boll).not.toEqual(bollLineColors(!isDark));
     }
+  });
+});
+
+describe('overlay z-order', () => {
+  it('BOLL 画在 MA 之上，且两者都在蜡烛之上（zLevel >= 0）', () => {
+    expect(MA_OVERLAY_ZLEVEL).toBeGreaterThanOrEqual(0);
+    expect(BOLL_OVERLAY_ZLEVEL).toBeGreaterThan(MA_OVERLAY_ZLEVEL);
   });
 });
 

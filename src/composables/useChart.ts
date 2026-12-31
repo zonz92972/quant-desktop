@@ -4,7 +4,7 @@ import type { KLineData as KCLineData, DataLoader } from 'klinecharts';
 import type { KLineData, PeriodType, SubIndicatorType, MainOverlayType } from '@/types';
 import { useSettingsStore } from '@/stores/settings';
 import { DEFAULT_MAIN_OVERLAYS } from '@/utils/prefs';
-import { MAIN_OVERLAY_NAMES, bollLineStyles, overlayLineStyles } from '@/utils/mainOverlay';
+import { BOLL_OVERLAY_ZLEVEL, MA_OVERLAY_ZLEVEL, MAIN_OVERLAY_NAMES, bollLineStyles, overlayLineStyles } from '@/utils/mainOverlay';
 import { subPaneHeight } from '@/utils/paneSize';
 import { parseKlineTimestamp } from '@/utils/klineTime';
 import { minuteKSpan } from './minutePeriod';
@@ -296,7 +296,8 @@ export function useChart(options: {
    * 主图叠加指标的实例配置。MA / BOLL 都是价格类指标（series: 'price'），
    * 叠在蜡烛 pane 上。两边各自带 lines 配色：klinecharts 按指标自己的
    * figure 下标取色，不给实例色的话 BOLL 中轨会和 MA5 撞成同一色。
-   * BOLL 的 zLevel 高于 MA：中轨默认等于 MA20，画在均线下面会完全看不见。
+   * BOLL 的 zLevel 高于 MA，且两者都 >= 0：指标在蜡烛之后绘制，BOLL 再盖在均线上。
+   * 中轨默认等于 MA20，不在最上层时重合段会完全看不见。
    * 实例级 styles 不会被全局 setStyles 改掉，主题切换时要 overrideIndicator。
    */
   function mainOverlayConfig(name: MainOverlayType) {
@@ -306,14 +307,14 @@ export function useChart(options: {
         name,
         calcParams: [5, 10, 20, 60],
         paneId: 'candle_pane',
-        zLevel: 1,
+        zLevel: MA_OVERLAY_ZLEVEL,
         styles: { lines: overlayLineStyles(colors.lineColors.slice(0, 4)) },
       };
     }
     return {
       name,
       paneId: 'candle_pane',
-      zLevel: 2,
+      zLevel: BOLL_OVERLAY_ZLEVEL,
       styles: { lines: bollLineStyles(settings.theme === 'dark') },
     };
   }
